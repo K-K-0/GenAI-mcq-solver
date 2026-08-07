@@ -1,48 +1,60 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from transformers import AutoTokenizer, AutoModelForMultipleChoice
+import streamlit as st
 import torch
-from pathlib import Path
+from transformers import AutoTokenizer, AutoModelForMultipleChoice
 
-app = FastAPI()
+MODEL_PATH = "YOUR_USERNAME/mcq-solver"
 
-# Find the model folder relative to app.py
-MODEL_PATH = "aadityyadav1/mcq_solver"
+@st.cache_resource
+def load_model():
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_PATH)
+    model = AutoModelForMultipleChoice.from_pretrained(MODEL_PATH)
+    model.eval()
+    return tokenizer, model
 
+tokenizer, model = load_model()
 
-tokenizer = AutoTokenizer.from_pretrained(MODEL_PATH)
-model = AutoModelForMultipleChoice.from_pretrained(MODEL_PATH)
-model.eval()
+st.title("MCQ Solver")
 
+question = st.text_area(
+    "Enter your question:"
+)
 
+options = []
 
-class MCQ(BaseModel):
-    question: str
-    options: list[str]
+for i in range(5):
+    option = st.text_input(f"Option {chr(65+i)}")
+    options.append(option)
 
+if st.button("Predict"):
 
-@app.post("/predict")
-def predict(data: MCQ):
+    if not question.strip():
+        st.error("Please enter a question.")
+    elif any(not x.strip() for x in options):
+        st.error("Please enter all 5 options.")
+    else:
 
-    question = data.question
-    choices = data.options
+        encoding = tokenizer(
+            [question] * 5,
+            options,
+            padding=True,
+            truncation=True,
+            return_tensors="pt"
+        )
 
-    encoding = tokenizer(
-        [question] * len(choices),
-        choices,
-        padding=True,
-        truncation=True,
-        return_tensors="pt"
-    )
+        encoding = {
+            k: v.unsqueeze(0)
+            for k, v in encoding.items()
+        }
 
-    encoding = {k: v.unsqueeze(0) for k, v in encoding.items()}
+        with torch.no_grad():
+            outputs = model(**encoding)
 
-    with torch.no_grad():
-        logits = model(**encoding).logits
+        prediction = outputs.logits.argmax(-1).item()
 
-    pred = logits.argmax(-1).item()
+        st.success(
+            f"Predicted Answer: {chr(65 + prediction)}"
+        )
 
-    return {
-        "predicted_index": pred,
-        "predicted_answer": choices[pred]
-    }
+        st.write(
+            f"Answer text: {options[prediction]}"
+        )
