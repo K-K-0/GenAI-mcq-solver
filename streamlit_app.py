@@ -2,7 +2,7 @@ import streamlit as st
 import torch
 from transformers import AutoTokenizer, AutoModelForMultipleChoice
 
-MODEL_PATH = "YOUR_USERNAME/mcq-solver"
+MODEL_PATH = "aadityyadav1/mcq_solver"
 
 @st.cache_resource
 def load_model():
